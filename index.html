@@ -21,6 +21,9 @@ nav b{font-size:24px;font-weight:900;line-height:1.4}nav span{font-weight:700;wh
 a:focus-visible{outline:3px solid #e8265c;outline-offset:2px}
 #add{background:var(--card);border-radius:22px;padding:14px 20px;margin:0 0 16px}#add h2{font-size:19px;line-height:1.5;font-weight:900;margin:0 0 4px}#add ol{margin:0;padding-inline-start:1.4em}#add p{margin:8px 0 0;font-size:15px}
 .s{font-size:14px;margin-top:18px}
+#rep{background:var(--card);border-radius:22px;padding:14px 20px 18px;margin:20px 0 0}#rep h2{font-size:20px;line-height:1.5;font-weight:900;margin:0}#rep p{font-size:15px;margin:2px 0 10px}#rep #msg{margin:10px 0 0;font-weight:700}#rep #msg:empty{display:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;width:100%;min-height:54px;border-radius:16px;font-weight:900;background:light-dark(#e4e9f5,#3f3b70)}button.go{background:light-dark(#1d1b3a,#ffd93b);color:light-dark(#fff,#1d1b3a);font-size:19px;margin-bottom:10px}button:focus-visible{outline:3px solid #e8265c;outline-offset:2px}
+textarea{width:100%;height:180px;margin-top:10px;padding:10px;font:inherit;font-size:16px;border:0;border-radius:12px;background:light-dark(#e4e9f5,#3f3b70);color:inherit}
 </style></head>
 <body><main><h1>スキマカード</h1><p>1枚30秒。あつめたいカードをえらぼう。</p>
 <section id="add" hidden><h2>先に、ホーム画面に追加しよう</h2><ol><li>Safariの共有ボタン（四角から上向きの矢印）をおす</li><li>「ホーム画面に追加」をえらぶ</li><li>これからは、できたアイコンから開く</li></ol><p>ここで集めたカードは、アイコンから開いた画面には出てきません。アイコンから始めてください。</p></section>
@@ -31,8 +34,22 @@ a:focus-visible{outline:3px solid #e8265c;outline-offset:2px}
 <a href="nengo.html" style="--c:light-dark(#cfbcff,#4a3685)"><b>年号</b><span data-n="nengo"></span></a>
 <a href="jiji.html" style="--c:light-dark(#ffd93b,#57490c)"><b>時事</b><span data-n="jiji"></span></a>
 </nav>
-<p class="s">集めたカードの記録は、この端末の中だけにあり、どこにも送られません。</p></main>
+<section id="rep"><h2>学習のようす（全教科）</h2><p>5教科の枚数と、まちがえたカードをまとめます。名前は入りません。</p><button class="go" id="send" hidden>送る</button><button id="copy">コピーする</button><p id="msg" role="status"></p><textarea id="txt" aria-label="学習のようす" readonly hidden></textarea></section>
+<p class="s">集めたカードの記録は、この端末の中だけにあります。自分で「送る」か「コピー」をおさないかぎり、外には出ません。</p></main>
+<script src="meta.js"></script>
 <script>
+// 学習のようす：5教科の記録を1つの文章にする。META は publish.py が作る（単元の名前と、カードの番号→[単元, 名前, チャレンジか, カード]）
+const md=v=>{const s=String(v);return +s.slice(4,6)+'月'+ +s.slice(6)+'日'},ymd=t=>{const d=new Date(t);return d.getFullYear()*1e4+(d.getMonth()+1)*100+d.getDate()};
+function subject({name,key,units,cards}){let q={};try{q=JSON.parse(localStorage.getItem(key))?.q||{}}catch(e){}
+ const ids=Object.keys(cards),seen=ids.filter(i=>q[i]&&q[i].o+q[i].n);if(!seen.length)return `■ ${name}：まだ`;
+ const num=(L,k)=>L.reduce((a,i)=>a+(q[i]?.[k]||0),0),set=(L,f)=>new Set(L.filter(i=>!cards[i][2]&&f(i)).map(i=>cards[i][3])).size,got=L=>`${set(L,i=>q[i]?.o)}/${set(L,()=>1)}`;
+ const last=Math.max(...seen.map(i=>q[i].t?ymd(q[i].t):q[i].d||0)),of=u=>ids.filter(i=>cards[i][0]===u),on=units.filter(([u])=>of(u).some(i=>seen.includes(i))),off=units.filter(u=>!on.includes(u)),bad=seen.filter(i=>q[i].n).sort((a,b)=>q[b].n-q[a].n);
+ return `■ ${name}：カード${got(ids)}、正解${num(ids,'o')}回・まちがい${num(ids,'n')}回${last?`、最後は${md(last)}`:''}\n`+on.map(([u,n])=>`・${n} ${got(of(u))}${num(of(u),'n')?`（まちがい${num(of(u),'n')}回）`:''}`).join('\n')+(off.length?`\n・まだ：${off.map(u=>u[1]).join('、')}`:'')
+ +(bad.length?`\nまちがえたカード（多い順）\n`+bad.slice(0,20).map(i=>`・${cards[i][1]} ${q[i].n}回${q[i].l===0?'（まだ）':'（とれた）'} [${i}]`).join('\n')+(bad.length>20?`\n・ほか${bad.length-20}枚`:''):'')}
+const report=()=>`【スキマカード】学習のようす（${md(ymd(Date.now()))}）\n\n`+META.map(subject).join('\n\n'),$=i=>document.getElementById(i);
+async function copy(t){$('txt').hidden=false;$('txt').value=t;try{await navigator.clipboard.writeText(t);$('msg').textContent='コピーしました。LINEなどにはりつけてください。'}catch(e){$('msg').textContent='下の文字を長おしして、コピーしてください。'}}
+$('send').hidden=!navigator.share;$('copy').onclick=()=>copy(report());
+$('send').onclick=()=>{const t=report();navigator.share({text:t}).then(()=>$('msg').textContent='',e=>{if(e.name!=='AbortError')copy(t)})};
 const show=()=>document.querySelectorAll('[data-n]').forEach(e=>{try{e.textContent=localStorage.getItem('home-'+e.dataset.n)||'まだ'}catch(x){}});
 show();addEventListener('pageshow',show);
 document.getElementById('add').hidden=navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
